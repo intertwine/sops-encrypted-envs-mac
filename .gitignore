@@ -1,0 +1,6 @@
+.DS_Store
+.env
+age-recipient.txt
+*.log
+reports/
+internal/

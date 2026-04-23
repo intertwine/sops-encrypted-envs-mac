@@ -1,0 +1,4 @@
+interface:
+  display_name: "SOPS age env migration"
+  short_description: "Convert repos from plaintext .env files to SOPS + age."
+  default_prompt: "Use $sops-age-env-migration to convert this repository from plaintext .env files to SOPS + age encrypted dotenv files, update runtime commands to use sops exec-env, and validate the migration."

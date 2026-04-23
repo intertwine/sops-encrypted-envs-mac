@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+install_script="$repo_root/scripts/install.sh"
+
+mode="copy"
+install_codex=1
+install_claude=0
+
+usage() {
+  cat >&2 <<'USAGE'
+Usage: scripts/install-agent-skill [--copy|--symlink] [--codex] [--claude]
+
+Backward-compatible wrapper around `scripts/install.sh`.
+
+Defaults:
+  --copy
+  --codex
+
+Environment overrides:
+  CODEX_HOME   default: ~/.codex
+  CLAUDE_HOME  default: ~/.claude
+USAGE
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --copy) mode="copy" ;;
+    --symlink) mode="symlink" ;;
+    --codex) install_codex=1 ;;
+    --claude) install_claude=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) printf 'Unknown option: %s\n' "$1" >&2; usage; exit 2 ;;
+  esac
+  shift
+done
+
+if [ ! -x "$install_script" ]; then
+  printf 'Install script not found or not executable: %s\n' "$install_script" >&2
+  exit 1
+fi
+
+args=("--$mode")
+
+if [ "$install_codex" -eq 1 ] && [ "$install_claude" -eq 0 ]; then
+  args+=("--codex-only")
+elif [ "$install_codex" -eq 0 ] && [ "$install_claude" -eq 1 ]; then
+  args+=("--claude-only")
+fi
+
+exec "$install_script" "${args[@]}"

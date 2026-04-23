@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+usage() {
+  printf 'Usage: %s REPO [ENV_FILE] -- COMMAND [ARGS...]\n' "$0" >&2
+  printf 'Defaults ENV_FILE to .env inside REPO.\n' >&2
+  printf 'Runs the representative runtime command through the encrypted env wrapper.\n' >&2
+}
+
+if [ "$#" -lt 3 ]; then
+  usage
+  exit 2
+fi
+
+repo="$1"
+shift
+env_file=".env"
+if [ "$1" != "--" ]; then
+  env_file="$1"
+  shift
+fi
+
+if [ "$#" -lt 2 ] || [ "$1" != "--" ]; then
+  usage
+  exit 2
+fi
+shift
+
+if [ ! -d "$repo" ]; then
+  printf 'Repo directory not found: %s\n' "$repo" >&2
+  exit 1
+fi
+
+cd "$repo"
+
+if [ ! -f "$env_file" ]; then
+  printf 'Env file not found: %s/%s\n' "$repo" "$env_file" >&2
+  exit 1
+fi
+
+if [ ! -f .sops.yaml ]; then
+  printf 'Missing .sops.yaml in %s\n' "$repo" >&2
+  exit 1
+fi
+
+if ! grep -q 'ENC\[AES256_GCM' "$env_file"; then
+  printf 'Env file does not look encrypted: %s/%s\n' "$repo" "$env_file" >&2
+  exit 1
+fi
+
+if ! grep -q '^sops_' "$env_file"; then
+  printf 'Missing SOPS metadata in %s/%s\n' "$repo" "$env_file" >&2
+  exit 1
+fi
+
+if [ -z "${SOPS_AGE_KEY_CMD:-}" ]; then
+  export SOPS_KEYCHAIN_ACCOUNT="${SOPS_KEYCHAIN_ACCOUNT:-$USER}"
+  export SOPS_KEYCHAIN_SERVICE="${SOPS_KEYCHAIN_SERVICE:-sops-age-key}"
+  printf -v key_cmd '%q' "$script_dir/read-age-key-from-keychain"
+  export SOPS_AGE_KEY_CMD="$key_cmd"
+fi
+
+sops decrypt --input-type dotenv --output-type dotenv "$env_file" >/dev/null
+
+if git check-ignore -q "$env_file" 2>/dev/null; then
+  printf 'Encrypted env file is still ignored by git: %s/%s\n' "$repo" "$env_file" >&2
+  printf 'Remove only the exact ignore rule needed to commit the encrypted file.\n' >&2
+  exit 1
+fi
+
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if git grep -I -n -E '(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) KEY-----)' -- . ':(exclude).env' ':(exclude)**/.env' >/dev/null 2>&1; then
+    printf 'Potential plaintext secret outside encrypted env files. Inspect git grep results manually.\n' >&2
+    git grep -I -n -E '(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) KEY-----)' -- . ':(exclude).env' ':(exclude)**/.env' || true
+    exit 1
+  fi
+fi
+
+"$script_dir/run-with-env" "$env_file" -- "$@"
+
+printf 'Repo SOPS validation passed: %s/%s\n' "$repo" "$env_file"

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$script_dir/.." && pwd)"
+
+usage() {
+  printf 'Usage: %s REPO [ENV_FILE]\n' "$0" >&2
+  printf 'Defaults ENV_FILE to .env inside REPO.\n' >&2
+}
+
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+  usage
+  exit 2
+fi
+
+repo="$1"
+env_file="${2:-.env}"
+recipient_file="${SOPS_RECIPIENT_FILE:-$repo_root/age-recipient.txt}"
+
+if [ ! -d "$repo" ]; then
+  printf 'Repo directory not found: %s\n' "$repo" >&2
+  exit 1
+fi
+
+cd "$repo"
+
+if [ ! -f "$env_file" ]; then
+  printf 'Env file not found: %s/%s\n' "$repo" "$env_file" >&2
+  exit 1
+fi
+
+if grep -q 'ENC\[AES256_GCM' "$env_file" 2>/dev/null; then
+  printf 'Already encrypted: %s/%s\n' "$repo" "$env_file"
+  exit 0
+fi
+
+if [ ! -f "$recipient_file" ]; then
+  printf 'Recipient file not found: %s\n' "$recipient_file" >&2
+  exit 1
+fi
+
+recipient="$(cat "$recipient_file")"
+
+if [ -z "$recipient" ]; then
+  printf 'Recipient file is empty: %s\n' "$recipient_file" >&2
+  exit 1
+fi
+
+if [ ! -f .sops.yaml ]; then
+  {
+    printf 'creation_rules:\n'
+    # shellcheck disable=SC2016
+    printf '  - path_regex: ^%s$\n' "$(printf '%s' "$env_file" | sed 's/[.[\*^$()+?{}|]/\\&/g')"
+    printf '    age: %s\n' "$recipient"
+  } > .sops.yaml
+  printf 'Created .sops.yaml\n'
+else
+  if ! grep -q "$recipient" .sops.yaml; then
+    printf '.sops.yaml exists but does not contain this recipient. Review before encrypting: %s/.sops.yaml\n' "$repo" >&2
+    exit 1
+  fi
+fi
+
+sops encrypt --input-type dotenv --output-type dotenv --filename-override "$env_file" --in-place "$env_file"
+
+printf 'Encrypted %s/%s\n' "$repo" "$env_file"
+printf 'Next: run scripts/validate-repo %s %s -- your smoke command\n' "$repo" "$env_file"

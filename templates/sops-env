@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ "$#" -lt 3 ] || [ "$2" != "--" ]; then
+  printf 'Usage: %s ENCRYPTED_ENV -- COMMAND [ARGS...]\n' "$0" >&2
+  exit 2
+fi
+
+env_file="$1"
+shift 2
+
+if [ ! -f "$env_file" ]; then
+  printf 'Encrypted env file not found: %s\n' "$env_file" >&2
+  exit 1
+fi
+
+if [ -z "${SOPS_AGE_KEY_CMD:-}" ]; then
+  printf -v key_cmd '%q' "$script_dir/read-age-key-from-keychain"
+  export SOPS_AGE_KEY_CMD="$key_cmd"
+fi
+
+quoted_command=""
+for arg in "$@"; do
+  printf -v quoted '%q' "$arg"
+  quoted_command="${quoted_command}${quoted_command:+ }${quoted}"
+done
+
+case "$(basename "$env_file")" in
+  *.env)
+    sops exec-env "$env_file" "$quoted_command"
+    ;;
+  *)
+    tmpdir="$(mktemp -d)"
+    cleanup() {
+      rm -rf "$tmpdir"
+    }
+    trap cleanup EXIT
+    ln -s "$(cd "$(dirname "$env_file")" && pwd)/$(basename "$env_file")" "$tmpdir/.env"
+    sops exec-env "$tmpdir/.env" "$quoted_command"
+    ;;
+esac

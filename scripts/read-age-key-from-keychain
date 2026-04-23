@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+account_name="${SOPS_KEYCHAIN_ACCOUNT:-$USER}"
+service_name="${SOPS_KEYCHAIN_SERVICE:-sops-age-key}"
+
+exec security find-generic-password -a "$account_name" -s "$service_name" -w

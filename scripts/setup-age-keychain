@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+SERVICE_NAME="${SOPS_KEYCHAIN_SERVICE:-sops-age-key}"
+ACCOUNT_NAME="${SOPS_KEYCHAIN_ACCOUNT:-$USER}"
+RECIPIENT_FILE="${SOPS_RECIPIENT_FILE:-age-recipient.txt}"
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    printf 'Missing required command: %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+require_cmd age-keygen
+require_cmd security
+
+if security find-generic-password -a "$ACCOUNT_NAME" -s "$SERVICE_NAME" -w >/dev/null 2>&1; then
+  printf 'Keychain item already exists: account=%s service=%s\n' "$ACCOUNT_NAME" "$SERVICE_NAME"
+  printf 'Refusing to overwrite it. Delete it first or set SOPS_KEYCHAIN_SERVICE for a new identity.\n' >&2
+  exit 1
+fi
+
+age_key="$(age-keygen 2>/dev/null | tail -n 1)"
+recipient="$(printf '%s\n' "$age_key" | age-keygen -y -)"
+
+security add-generic-password \
+  -a "$ACCOUNT_NAME" \
+  -s "$SERVICE_NAME" \
+  -w "$age_key" \
+  -T /usr/bin/security >/dev/null
+
+printf '%s\n' "$recipient" > "$RECIPIENT_FILE"
+chmod 600 "$RECIPIENT_FILE"
+
+printf 'Stored age identity in macOS Keychain.\n'
+printf 'Service: %s\n' "$SERVICE_NAME"
+printf 'Account: %s\n' "$ACCOUNT_NAME"
+printf 'Public recipient: %s\n' "$recipient"
+printf '\nAdd this to your shell profile:\n'
+printf 'export SOPS_KEYCHAIN_ACCOUNT=%q\n' "$ACCOUNT_NAME"
+printf 'export SOPS_KEYCHAIN_SERVICE=%q\n' "$SERVICE_NAME"
+printf 'export SOPS_AGE_KEY_CMD=%q\n' "$script_dir/read-age-key-from-keychain"

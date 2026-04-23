@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "$script_dir/.." && pwd)"
+
+ROOTS=("$@")
+RECIPIENT_FILE="${SOPS_RECIPIENT_FILE:-$repo_root/age-recipient.txt}"
+KEYCHAIN_ACCOUNT="${SOPS_KEYCHAIN_ACCOUNT:-$USER}"
+KEYCHAIN_SERVICE="${SOPS_KEYCHAIN_SERVICE:-sops-age-key}"
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    printf 'Missing required command: %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+require_cmd sops
+require_cmd age-keygen
+require_cmd security
+require_cmd rg
+
+if [ ! -f "$RECIPIENT_FILE" ]; then
+  printf 'Missing recipient file: %s\n' "$RECIPIENT_FILE" >&2
+  exit 1
+fi
+
+recipient="$(cat "$RECIPIENT_FILE")"
+derived_recipient="$(security find-generic-password -a "$KEYCHAIN_ACCOUNT" -s "$KEYCHAIN_SERVICE" -w | age-keygen -y -)"
+
+if [ "$recipient" != "$derived_recipient" ]; then
+  printf 'Keychain identity does not match recipient file.\n' >&2
+  exit 1
+fi
+
+export SOPS_KEYCHAIN_ACCOUNT="$KEYCHAIN_ACCOUNT"
+export SOPS_KEYCHAIN_SERVICE="$KEYCHAIN_SERVICE"
+printf -v key_cmd '%q' "$script_dir/read-age-key-from-keychain"
+export SOPS_AGE_KEY_CMD="$key_cmd"
+
+workdir="$(mktemp -d)"
+cleanup() {
+  rm -rf "$workdir"
+}
+trap cleanup EXIT
+
+cd "$workdir"
+{
+  printf 'creation_rules:\n'
+  printf '  - path_regex: ^\\.env$\n'
+  printf '    age: %s\n' "$recipient"
+} > .sops.yaml
+
+printf 'VALIDATION_TOKEN=local-validation-token\nDATABASE_URL=postgres://example\n' \
+  | sops encrypt --filename-override .env --input-type dotenv --output-type dotenv /dev/stdin > encrypted.env
+mv encrypted.env .env
+
+if rg 'local-validation-token|postgres://example' .env >/dev/null; then
+  printf 'Roundtrip encryption leaked plaintext sample values.\n' >&2
+  exit 1
+fi
+
+sops decrypt --input-type dotenv --output-type dotenv .env >/dev/null
+# shellcheck disable=SC2016
+sops exec-env .env 'test "$VALIDATION_TOKEN" = "local-validation-token"'
+
+printf 'Local SOPS + age validation passed.\n'
+printf 'Recipient: %s\n' "$recipient"
+
+if [ "${#ROOTS[@]}" -gt 0 ]; then
+  printf '\nRepo audit:\n'
+  "$script_dir/audit-envs" "${ROOTS[@]}" || true
+fi

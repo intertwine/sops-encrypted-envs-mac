@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$#" -eq 0 ]; then
+  printf 'Usage: %s ROOT [ROOT...]\n' "$0" >&2
+  exit 2
+fi
+
+find_envs() {
+  for root in "$@"; do
+    find "$root" \
+      -path '*/.git' -prune -o \
+      -path '*/node_modules' -prune -o \
+      -path '*/.next' -prune -o \
+      -path '*/.open-next' -prune -o \
+      -path '*/.venv' -prune -o \
+      -path '*/venv' -prune -o \
+      -type f \
+      \( -name '.env' -o -name '.env.*' \) \
+      ! -name '*.example' \
+      ! -name '*.sample' \
+      ! -name '*.template' \
+      ! -name '*.dist' \
+      ! -name '*.defaults' \
+      -print 2>/dev/null
+  done
+}
+
+classify_env() {
+  file="$1"
+  if grep -q 'ENC\[AES256_GCM' "$file" 2>/dev/null && grep -q '^sops_' "$file" 2>/dev/null; then
+    printf 'encrypted'
+  elif grep -Eq '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=' "$file" 2>/dev/null; then
+    printf 'plaintext'
+  else
+    printf 'unknown'
+  fi
+}
+
+plaintext_count=0
+encrypted_count=0
+unknown_count=0
+
+while IFS= read -r file; do
+  status="$(classify_env "$file")"
+  case "$status" in
+    plaintext) plaintext_count=$((plaintext_count + 1)) ;;
+    encrypted) encrypted_count=$((encrypted_count + 1)) ;;
+    *) unknown_count=$((unknown_count + 1)) ;;
+  esac
+  printf '%s\t%s\n' "$status" "$file"
+done < <(find_envs "$@" | sort)
+
+printf '\nSummary: plaintext=%s encrypted=%s unknown=%s\n' "$plaintext_count" "$encrypted_count" "$unknown_count"
+
+if [ "$plaintext_count" -gt 0 ]; then
+  exit 1
+fi
