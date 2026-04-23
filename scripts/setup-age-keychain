@@ -7,6 +7,21 @@ SERVICE_NAME="${SOPS_KEYCHAIN_SERVICE:-sops-age-key}"
 ACCOUNT_NAME="${SOPS_KEYCHAIN_ACCOUNT:-$USER}"
 RECIPIENT_FILE="${SOPS_RECIPIENT_FILE:-age-recipient.txt}"
 
+usage() {
+  printf 'Usage: %s\n' "$0" >&2
+  printf 'Generates an age identity, stores the private key in macOS Keychain, and writes the public recipient.\n' >&2
+}
+
+if [ "$#" -eq 1 ] && { [ "$1" = "-h" ] || [ "$1" = "--help" ]; }; then
+  usage
+  exit 0
+fi
+
+if [ "$#" -ne 0 ]; then
+  usage
+  exit 2
+fi
+
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     printf 'Missing required command: %s\n' "$1" >&2
@@ -19,7 +34,9 @@ require_cmd security
 
 if security find-generic-password -a "$ACCOUNT_NAME" -s "$SERVICE_NAME" -w >/dev/null 2>&1; then
   printf 'Keychain item already exists: account=%s service=%s\n' "$ACCOUNT_NAME" "$SERVICE_NAME"
-  printf 'Refusing to overwrite it. Delete it first or set SOPS_KEYCHAIN_SERVICE for a new identity.\n' >&2
+  printf 'Delete it with:\n' >&2
+  printf '  security delete-generic-password -a %q -s %q\n' "$ACCOUNT_NAME" "$SERVICE_NAME" >&2
+  printf 'Or set SOPS_KEYCHAIN_SERVICE to a new identity name before rerunning.\n' >&2
   exit 1
 fi
 
@@ -33,7 +50,7 @@ security add-generic-password \
   -T /usr/bin/security >/dev/null
 
 printf '%s\n' "$recipient" > "$RECIPIENT_FILE"
-chmod 600 "$RECIPIENT_FILE"
+chmod 644 "$RECIPIENT_FILE"
 
 printf 'Stored age identity in macOS Keychain.\n'
 printf 'Service: %s\n' "$SERVICE_NAME"
@@ -43,3 +60,5 @@ printf '\nAdd this to your shell profile:\n'
 printf 'export SOPS_KEYCHAIN_ACCOUNT=%q\n' "$ACCOUNT_NAME"
 printf 'export SOPS_KEYCHAIN_SERVICE=%q\n' "$SERVICE_NAME"
 printf 'export SOPS_AGE_KEY_CMD=%q\n' "$script_dir/read-age-key-from-keychain"
+printf '\nThe first decrypt may trigger a macOS Keychain approval dialog for /usr/bin/security.\n'
+printf 'Click "Always Allow" if you want to avoid repeated prompts in normal local use.\n'

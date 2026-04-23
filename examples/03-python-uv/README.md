@@ -19,6 +19,19 @@ test-raw:
 	uv run pytest
 ```
 
+## `.gitignore` delta
+
+```gitignore
+# before
+.env
+.env.*
+
+# after
+.env
+.env.*
+!.env.sops
+```
+
 ## Validation
 
 ```bash

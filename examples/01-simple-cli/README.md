@@ -20,8 +20,20 @@ Use this pattern when the app already expects environment variables from the she
 
 ```bash
 ./scripts/encrypt-env /path/to/repo .env
-# remove only the exact ignore rule that blocks the encrypted file
 ./scripts/validate-repo /path/to/repo .env -- uv run pytest
+```
+
+### `.gitignore` delta
+
+```gitignore
+# before
+.env
+.env.*
+
+# after
+.env.local
+.env.development
+.env.test
 ```
 
 ## Why `.env` is okay here

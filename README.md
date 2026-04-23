@@ -66,6 +66,8 @@ cd sops-encrypted-envs-mac
 
 That stores the private age identity in macOS Keychain and writes the public recipient to `age-recipient.txt`.
 
+The first decrypting command may trigger a macOS Keychain approval dialog for `/usr/bin/security`. Click `Always Allow` if you want local dev commands to stop prompting. If you are working over SSH or another headless session, approve access once from a local GUI session first.
+
 ### 3. Install the agent skill
 
 ```bash
@@ -117,6 +119,36 @@ chmod +x /path/to/repo/scripts/sops-env /path/to/repo/scripts/read-age-key-from-
 
 Pass the **raw** command that expects environment variables. If the public script already wraps SOPS, validate the corresponding internal command like `test:raw`, `dev:raw`, or `serve-raw` to avoid double-wrapping.
 
+### Common `.gitignore` changes
+
+The point is to stop ignoring the encrypted file while still ignoring any plaintext fallbacks you intentionally keep.
+
+Standard `.env` path:
+
+```gitignore
+# before
+.env
+.env.*
+
+# after
+.env.local
+.env.development
+.env.test
+```
+
+`.env.sops` path:
+
+```gitignore
+# before
+.env
+.env.*
+
+# after
+.env
+.env.*
+!.env.sops
+```
+
 ## Using the agent skill
 
 Once installed, you can hand a repo to your coding agent and be explicit about the runtime command you want proven:
@@ -130,6 +162,10 @@ The skill is designed to teach agents to:
 - update wrapper commands instead of writing decrypted files back to disk
 - validate with a real smoke command
 - report the exact command that proved the migration
+
+## Daily workflow after migration
+
+Once a repo is migrated, developers should run the public wrapped commands normally: `npm run dev`, `npm test`, `make test`, `uv run ...`, or whatever the repo exposes after the wrapper change. You do **not** run `validate-repo` on every edit. Use `validate-repo` when you first migrate a repo, after changing wrapper commands, or after rotating recipients.
 
 ## Security caveats
 
@@ -154,6 +190,8 @@ This repo is deliberately scoped. If you need stronger guarantees, add controls 
 - **Vault, Infisical, Doppler, AWS Secrets Manager, GCP Secret Manager, Azure Key Vault** if you need shared access, RBAC, audit trails, dynamic secrets, or production-grade service-to-service secret delivery
 
 The rule of thumb: this repo is for making local repos less brittle and less leaky. When you need team policy, central auditability, or dynamic credentials, graduate to a real secret manager.
+
+CI is intentionally secondary to the local workflow here. If you need CI decryption, use a dedicated CI recipient or `SOPS_AGE_KEY` secret, not the macOS Keychain helper. [docs/security.md](docs/security.md) includes a minimal GitHub Actions example plus recipient-rotation guidance.
 
 ## Docs, examples, and articles
 

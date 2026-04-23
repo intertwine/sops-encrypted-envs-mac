@@ -26,6 +26,7 @@ Never leave decrypted secret files in the repo. Do not print secret values. Make
    - `sops exec-env .env 'command'` for encrypted files named `.env`
    - `scripts/sops-env .env.sops -- command` or toolkit `scripts/run-with-env .env.sops -- command` for `.env.sops`
 6. Keep plaintext `.env`, `.env.local`, and other `.env.*` fallbacks ignored or absent. Ensure the encrypted file is not ignored and will be committed.
+   - Be explicit in `.gitignore` edits. For `.env.sops`, a common pattern is keeping `.env*` ignored but adding `!.env.sops`.
 7. Validate:
    - `sops decrypt --input-type dotenv --output-type dotenv ENV_FILE >/dev/null`
    - project tests or a representative smoke command through the SOPS wrapper

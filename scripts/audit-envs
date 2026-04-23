@@ -1,10 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -eq 0 ]; then
+usage() {
   printf 'Usage: %s ROOT [ROOT...]\n' "$0" >&2
+  printf 'Scans .env and .env.* files, skipping common sample/example variants.\n' >&2
+}
+
+if [ "$#" -eq 1 ] && { [ "$1" = "-h" ] || [ "$1" = "--help" ]; }; then
+  usage
+  exit 0
+fi
+
+if [ "$#" -eq 0 ]; then
+  usage
   exit 2
 fi
+
+print_group() {
+  heading="$1"
+  shift
+
+  if [ "$#" -eq 0 ]; then
+    return
+  fi
+
+  printf '%s\n' "$heading"
+  for file in "$@"; do
+    printf '  %s\n' "$file"
+  done
+  printf '\n'
+}
 
 find_envs() {
   for root in "$@"; do
@@ -40,16 +65,39 @@ classify_env() {
 plaintext_count=0
 encrypted_count=0
 unknown_count=0
+plaintext_files=()
+encrypted_files=()
+unknown_files=()
 
 while IFS= read -r file; do
   status="$(classify_env "$file")"
   case "$status" in
-    plaintext) plaintext_count=$((plaintext_count + 1)) ;;
-    encrypted) encrypted_count=$((encrypted_count + 1)) ;;
-    *) unknown_count=$((unknown_count + 1)) ;;
+    plaintext)
+      plaintext_count=$((plaintext_count + 1))
+      plaintext_files+=("$file")
+      ;;
+    encrypted)
+      encrypted_count=$((encrypted_count + 1))
+      encrypted_files+=("$file")
+      ;;
+    *)
+      unknown_count=$((unknown_count + 1))
+      unknown_files+=("$file")
+      ;;
   esac
-  printf '%s\t%s\n' "$status" "$file"
 done < <(find_envs "$@" | sort)
+
+if [ "$plaintext_count" -gt 0 ]; then
+  print_group 'Plaintext (needs migration):' "${plaintext_files[@]}"
+fi
+
+if [ "$encrypted_count" -gt 0 ]; then
+  print_group 'Encrypted:' "${encrypted_files[@]}"
+fi
+
+if [ "$unknown_count" -gt 0 ]; then
+  print_group 'Unknown:' "${unknown_files[@]}"
+fi
 
 printf '\nSummary: plaintext=%s encrypted=%s unknown=%s\n' "$plaintext_count" "$encrypted_count" "$unknown_count"
 
