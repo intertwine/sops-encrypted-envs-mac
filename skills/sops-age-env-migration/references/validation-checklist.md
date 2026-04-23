@@ -13,6 +13,7 @@ Run these checks before declaring a repo migrated.
 - Plaintext `.env`, `.env.local`, and other `.env.*` fallback files remain ignored or absent unless intentionally retained.
 - Normal dev/test/build commands run through `sops exec-env`, `scripts/sops-env`, `scripts/run-with-env`, or equivalent.
 - At least one representative runtime command passes.
+- Any built-in secret scan result is treated as a spot check, not a full scanner.
 
 ## Recommended Commands
 

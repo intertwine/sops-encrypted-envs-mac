@@ -140,3 +140,22 @@ If CI must decrypt SOPS files:
 - Store the identity in the CI secret manager.
 - Restrict CI secret access to trusted branches and workflows.
 - Add a check that plaintext `.env` is not committed.
+
+Minimal GitHub Actions example:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sops exec-env .env -- uv run pytest
+```
+
+For `.env.sops`, call the wrapper boundary inside CI instead of the macOS Keychain helper:
+
+```yaml
+- run: scripts/sops-env .env.sops -- npm run test:raw
+```

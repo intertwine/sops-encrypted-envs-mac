@@ -34,6 +34,8 @@ If you adopt this repo publicly, pair it with:
 - repo-by-repo validation instead of blind bulk rewrites
 - explicit smoke commands in migration instructions
 
+The built-in `validate-repo` secret scan is a high-signal spot check for common prefixes. It is useful, but it is not comprehensive enough to replace host-side secret scanning or a dedicated scanner.
+
 ## Hardening options outside this repo
 
 This repo intentionally stops before central secret management. When you need more than local workflow hardening, add one of these layers:
@@ -55,6 +57,49 @@ This repo intentionally stops before central secret management. When you need mo
 - GitHub secret scanning
 - GitHub push protection
 - organization rules or CI checks that reject committed plaintext dotenv files
+
+## CI note
+
+This repo is primarily a **local macOS workflow**. CI is secondary and should not reuse the macOS Keychain helper.
+
+If CI must decrypt SOPS files:
+
+- use a dedicated CI recipient or cloud KMS, not a developer's personal Keychain identity
+- store that identity in the CI secret manager
+- inject it through `SOPS_AGE_KEY` or a file-backed equivalent
+
+Minimal GitHub Actions example:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sops exec-env .env -- uv run pytest
+```
+
+For `.env.sops`, use the repo's wrapper boundary instead of the macOS Keychain helper:
+
+```yaml
+- run: scripts/sops-env .env.sops -- npm run test:raw
+```
+
+If you do not need encrypted dotenvs in CI, keep CI out of scope and document the local-only boundary clearly.
+
+## Recipient rotation
+
+Rotate recipients when a device is retired, a private identity may have leaked, or you are moving from a single-user bootstrap to per-person recipients.
+
+Typical flow:
+
+1. create the new age identity
+2. update `.sops.yaml` with the new recipient list
+3. run `sops updatekeys -y ENV_FILE`
+4. validate with `scripts/validate-repo ... -- smoke command`
+5. rotate the underlying application secrets too if the old recipient may have exposed them
 
 ## Scope boundary
 

@@ -9,6 +9,11 @@ usage() {
   printf 'Defaults ENV_FILE to .env inside REPO.\n' >&2
 }
 
+if [ "$#" -eq 1 ] && { [ "$1" = "-h" ] || [ "$1" = "--help" ]; }; then
+  usage
+  exit 0
+fi
+
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
   usage
   exit 2
@@ -48,10 +53,10 @@ if [ -z "$recipient" ]; then
 fi
 
 if [ ! -f .sops.yaml ]; then
+  escaped_env_file="$(printf '%s' "$env_file" | sed -e 's/[][(){}.^$*+?|\\]/\\&/g')"
   {
     printf 'creation_rules:\n'
-    # shellcheck disable=SC2016
-    printf '  - path_regex: ^%s$\n' "$(printf '%s' "$env_file" | sed 's/[.[\*^$()+?{}|]/\\&/g')"
+    printf '  - path_regex: ^%s$\n' "$escaped_env_file"
     printf '    age: %s\n' "$recipient"
   } > .sops.yaml
   printf 'Created .sops.yaml\n'

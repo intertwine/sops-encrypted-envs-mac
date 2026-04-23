@@ -73,6 +73,10 @@ run() {
 install_one() {
   target_root="$1"
   target="$target_root/skills/sops-age-env-migration"
+  action='Installed'
+  if [ "$dry_run" -eq 1 ]; then
+    action='Would install'
+  fi
 
   run mkdir -p "$target_root/skills"
   if [ -e "$target" ] || [ -L "$target" ]; then
@@ -84,16 +88,20 @@ install_one() {
     symlink) run ln -s "$source_skill" "$target" ;;
   esac
 
-  printf 'Installed %s -> %s\n' "$source_skill" "$target"
+  printf '%s %s -> %s\n' "$action" "$source_skill" "$target"
 }
 
 remove_one() {
   target_root="$1"
   target="$target_root/skills/sops-age-env-migration"
+  action='Removed'
+  if [ "$dry_run" -eq 1 ]; then
+    action='Would remove'
+  fi
 
   if [ -e "$target" ] || [ -L "$target" ]; then
     run rm -rf "$target"
-    printf 'Removed %s\n' "$target"
+    printf '%s %s\n' "$action" "$target"
   else
     printf 'Already absent: %s\n' "$target"
   fi
@@ -115,4 +123,12 @@ if [ "$install_claude" -eq 1 ]; then
   else
     install_one "$claude_root"
   fi
+fi
+
+if [ "$dry_run" -eq 1 ]; then
+  printf '\nDry run only. Re-run without --dry-run to apply changes.\n'
+elif [ "$uninstall" -eq 1 ]; then
+  printf '\nNext: restart Codex or Claude if they were already running.\n'
+else
+  printf '\nNext: run ./scripts/validate-local and then try ./scripts/audit-envs /path/to/repo.\n'
 fi

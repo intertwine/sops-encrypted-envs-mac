@@ -25,6 +25,19 @@ cp templates/read-age-key-from-keychain /path/to/repo/scripts/read-age-key-from-
 chmod +x /path/to/repo/scripts/sops-env /path/to/repo/scripts/read-age-key-from-keychain
 ```
 
+### `.gitignore` delta
+
+```gitignore
+# before
+.env
+.env.*
+
+# after
+.env
+.env.*
+!.env.sops
+```
+
 ### Split public and raw scripts
 
 ```json

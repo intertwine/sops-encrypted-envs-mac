@@ -37,6 +37,8 @@ That does three things:
 
 The private key is **not** written into the repo.
 
+The first decrypting command may trigger a macOS Keychain approval dialog for `/usr/bin/security`. Click `Always Allow` if you want local development commands to stop prompting. If you mainly work over SSH or another headless session, approve the dialog once from a local GUI login before relying on `sops decrypt` or wrapped test commands remotely.
+
 ## 3. Install the agent skill
 
 ### Both Codex and Claude
@@ -76,8 +78,9 @@ If you already use the older script name, this still works:
 
 This checks:
 
-- `sops`, `age-keygen`, `security`, and `rg` exist
+- `sops`, `age-keygen`, `security`, and `cmp` exist
 - the Keychain identity matches the local public recipient
+- the wrapper scripts and copyable templates have not drifted apart
 - a sample dotenv can be encrypted and decrypted
 - `sops exec-env` can load the decrypted values into a process
 

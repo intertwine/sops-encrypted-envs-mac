@@ -9,6 +9,16 @@ RECIPIENT_FILE="${SOPS_RECIPIENT_FILE:-$repo_root/age-recipient.txt}"
 KEYCHAIN_ACCOUNT="${SOPS_KEYCHAIN_ACCOUNT:-$USER}"
 KEYCHAIN_SERVICE="${SOPS_KEYCHAIN_SERVICE:-sops-age-key}"
 
+usage() {
+  printf 'Usage: %s [ROOT...]\n' "$0" >&2
+  printf 'Validates the local SOPS + age setup and optionally audits repo roots for plaintext env files.\n' >&2
+}
+
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+  usage
+  exit 0
+fi
+
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     printf 'Missing required command: %s\n' "$1" >&2
@@ -19,7 +29,7 @@ require_cmd() {
 require_cmd sops
 require_cmd age-keygen
 require_cmd security
-require_cmd rg
+require_cmd cmp
 
 if [ ! -f "$RECIPIENT_FILE" ]; then
   printf 'Missing recipient file: %s\n' "$RECIPIENT_FILE" >&2
@@ -39,6 +49,16 @@ export SOPS_KEYCHAIN_SERVICE="$KEYCHAIN_SERVICE"
 printf -v key_cmd '%q' "$script_dir/read-age-key-from-keychain"
 export SOPS_AGE_KEY_CMD="$key_cmd"
 
+if ! cmp -s "$script_dir/run-with-env" "$repo_root/templates/sops-env"; then
+  printf 'Template drift detected: scripts/run-with-env and templates/sops-env differ.\n' >&2
+  exit 1
+fi
+
+if ! cmp -s "$script_dir/read-age-key-from-keychain" "$repo_root/templates/read-age-key-from-keychain"; then
+  printf 'Template drift detected: scripts/read-age-key-from-keychain and templates/read-age-key-from-keychain differ.\n' >&2
+  exit 1
+fi
+
 workdir="$(mktemp -d)"
 cleanup() {
   rm -rf "$workdir"
@@ -56,7 +76,7 @@ printf 'VALIDATION_TOKEN=local-validation-token\nDATABASE_URL=postgres://example
   | sops encrypt --filename-override .env --input-type dotenv --output-type dotenv /dev/stdin > encrypted.env
 mv encrypted.env .env
 
-if rg 'local-validation-token|postgres://example' .env >/dev/null; then
+if grep -E 'local-validation-token|postgres://example' .env >/dev/null; then
   printf 'Roundtrip encryption leaked plaintext sample values.\n' >&2
   exit 1
 fi
