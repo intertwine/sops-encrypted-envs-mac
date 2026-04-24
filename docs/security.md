@@ -10,7 +10,7 @@ The SOPS + age + Keychain pattern reduces risk from:
 - accidental commits of plaintext secrets
 - broad local search, indexing, or agent inspection over repo contents
 - backups and sync tools sweeping up long-lived plaintext dotenv files
-- clone workflows where developers need the repo but should not receive a copied private key file
+- clone workflows where developers need the repo but should not receive a copied private identity file
 
 ## What it does not solve
 

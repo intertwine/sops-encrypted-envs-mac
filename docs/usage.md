@@ -100,6 +100,7 @@ mv /path/to/repo/.env /path/to/repo/.env.sops
 Copy the wrapper pair into the target repo:
 
 ```bash
+mkdir -p /path/to/repo/scripts
 cp templates/sops-env /path/to/repo/scripts/sops-env
 cp templates/read-age-key-from-keychain /path/to/repo/scripts/read-age-key-from-keychain
 chmod +x /path/to/repo/scripts/sops-env /path/to/repo/scripts/read-age-key-from-keychain

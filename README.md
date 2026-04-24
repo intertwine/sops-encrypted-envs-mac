@@ -1,10 +1,12 @@
-# SOPS Age Envs for macOS
+# SOPS + age encrypted dotenvs for macOS
 
-**Agent-friendly SOPS + age tooling for replacing local plaintext dotenv files on macOS.**
+![SOPS + age encrypted dotenv workflow on macOS](assets/images/readme-header.png)
+
+**A macOS-only toolkit for replacing local plaintext `.env` files with SOPS-encrypted dotenv files, plus an agent skill that helps Codex and Claude apply the pattern safely.**
 
 This repo gives you three things:
 
-- a macOS-first workflow for keeping the age private identity in Keychain while committing only encrypted dotenv files
+- a macOS workflow for keeping the age private identity in Keychain while committing only encrypted dotenv files
 - a reusable agent skill that teaches Codex and Claude-style agents how to audit, migrate, and validate real repositories
 - supporting scripts, templates, docs, examples, and article drafts so the workflow is easy to adopt and easy to explain
 
@@ -17,7 +19,18 @@ If you have a pile of local repos with plaintext `.env`, `.env.local`, or other 
 - decrypt into process environment at command start
 - validate with a real smoke command instead of assuming encryption alone means the repo still works
 
-This repo is intentionally **macOS only**. The local helper scripts use the macOS `security` CLI and Keychain as the default private-key backend.
+This repo is intentionally **macOS only**. The local helper scripts use the macOS `security` CLI and Keychain as the default place to store the private age identity.
+
+## SOPS and age, briefly
+
+SOPS is a tool for encrypting config files. In this repo, it encrypts dotenv files so the values on disk look like `ENC[...]` ciphertext instead of real API keys, tokens, or database URLs.
+
+age is the key format SOPS uses here. It has two parts:
+
+- a public recipient, which looks like `age1...` and can be committed
+- a private identity, which looks like `AGE-SECRET-KEY-...` and must stay secret
+
+This toolkit stores the private identity in macOS Keychain. When you run a wrapped command, SOPS asks Keychain for the private identity, decrypts the dotenv values into the child process environment, and exits. Your app still reads normal env vars. The repo stores ciphertext.
 
 ## Why this exists
 
@@ -31,9 +44,9 @@ The approach here is simple:
 4. run apps, tests, and scripts through `sops exec-env` or the included wrapper
 5. validate the runtime path with a real command
 
-That makes local repos more agent-safe and more clone-friendly without pretending this is a full enterprise secrets platform.
+That makes local repos less likely to expose secrets during broad scans, backups, and agent work without pretending this is a full enterprise secrets platform.
 
-## What’s inside
+## What's inside
 
 | Path | Purpose |
 |---|---|
@@ -41,12 +54,12 @@ That makes local repos more agent-safe and more clone-friendly without pretendin
 | [`scripts/setup-age-keychain`](scripts/setup-age-keychain) | Generate an age identity, store it in Keychain, write the public recipient |
 | [`scripts/install.sh`](scripts/install.sh) | Install the skill into Codex and/or Claude skill directories |
 | [`scripts/audit-envs`](scripts/audit-envs) | Find plaintext `.env` and `.env.*` files |
-| [`scripts/encrypt-env`](scripts/encrypt-env) | Encrypt one repo’s dotenv file and create `.sops.yaml` when needed |
+| [`scripts/encrypt-env`](scripts/encrypt-env) | Encrypt one repo's dotenv file and create `.sops.yaml` when needed |
 | [`scripts/validate-repo`](scripts/validate-repo) | Decrypt-check, ignore-check, and run a real smoke command |
 | [`templates/`](templates/) | Copyable `.env.sops` wrapper scripts for target repos |
 | [`docs/`](docs/) | Installation, usage, and security guidance |
 | [`examples/`](examples/) | Before/after migration patterns you can adapt |
-| [`articles/`](articles/) | Drafts for X threads, blog posts, or longer explainers |
+| [`articles/`](articles/) | Drafts for social posts, blog posts, or longer explainers |
 
 ## Quickstart
 
@@ -64,7 +77,7 @@ cd sops-encrypted-envs-mac
 ./scripts/setup-age-keychain
 ```
 
-That stores the private age identity in macOS Keychain and writes the public recipient to `age-recipient.txt`.
+That stores the private age identity in macOS Keychain and writes the public recipient to `age-recipient.txt`. The recipient is safe to commit or share. The private identity is not.
 
 The first decrypting command may trigger a macOS Keychain approval dialog for `/usr/bin/security`. Click `Always Allow` if you want local dev commands to stop prompting. If you are working over SSH or another headless session, approve access once from a local GUI session first.
 
@@ -102,7 +115,7 @@ Use this when the app does **not** auto-load `.env` as plaintext at startup.
 ```bash
 ./scripts/audit-envs /path/to/repo
 ./scripts/encrypt-env /path/to/repo .env
-# remove only the exact ignore rule that would keep the encrypted file out of git
+# update .gitignore so encrypted .env can be committed
 ./scripts/validate-repo /path/to/repo .env -- uv run pytest
 ```
 
@@ -111,6 +124,9 @@ Use this when the app does **not** auto-load `.env` as plaintext at startup.
 Frameworks like Vite, Next.js, Rails, and many Python CLIs will eagerly read `.env`. For those, prefer `.env.sops` and a wrapper boundary:
 
 ```bash
+mv /path/to/repo/.env /path/to/repo/.env.sops
+./scripts/encrypt-env /path/to/repo .env.sops
+mkdir -p /path/to/repo/scripts
 cp templates/sops-env /path/to/repo/scripts/sops-env
 cp templates/read-age-key-from-keychain /path/to/repo/scripts/read-age-key-from-keychain
 chmod +x /path/to/repo/scripts/sops-env /path/to/repo/scripts/read-age-key-from-keychain
@@ -153,7 +169,7 @@ Standard `.env` path:
 
 Once installed, you can hand a repo to your coding agent and be explicit about the runtime command you want proven:
 
-> “Migrate this repo from plaintext dotenv files to SOPS + age, prefer `.env.sops` if the framework auto-loads `.env`, and validate with `npm run test:raw`.”
+> Migrate this repo from plaintext dotenv files to SOPS + age, prefer `.env.sops` if the framework auto-loads `.env`, and validate with `npm run test:raw`.
 
 The skill is designed to teach agents to:
 
@@ -165,7 +181,7 @@ The skill is designed to teach agents to:
 
 ## Daily workflow after migration
 
-Once a repo is migrated, developers should run the public wrapped commands normally: `npm run dev`, `npm test`, `make test`, `uv run ...`, or whatever the repo exposes after the wrapper change. You do **not** run `validate-repo` on every edit. Use `validate-repo` when you first migrate a repo, after changing wrapper commands, or after rotating recipients.
+Once a repo is migrated, developers should run the commands that decrypt at the outer boundary: `npm run dev`, `npm test`, `make test`, `scripts/sops-env .env.sops -- uv run pytest`, `sops exec-env .env 'uv run pytest'`, or whatever wrapper the repo exposes. You do **not** run `validate-repo` on every edit. Use `validate-repo` when you first migrate a repo, after changing wrapper commands, or after rotating recipients.
 
 ## Security caveats
 
@@ -210,4 +226,4 @@ shellcheck scripts/* templates/sops-env templates/read-age-key-from-keychain
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT - see [LICENSE](LICENSE).

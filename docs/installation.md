@@ -35,7 +35,7 @@ That does three things:
 2. stores the private identity in macOS Keychain
 3. writes the public recipient to `age-recipient.txt`
 
-The private key is **not** written into the repo.
+The private identity is **not** written into the repo.
 
 The first decrypting command may trigger a macOS Keychain approval dialog for `/usr/bin/security`. Click `Always Allow` if you want local development commands to stop prompting. If you mainly work over SSH or another headless session, approve the dialog once from a local GUI login before relying on `sops decrypt` or wrapped test commands remotely.
 
