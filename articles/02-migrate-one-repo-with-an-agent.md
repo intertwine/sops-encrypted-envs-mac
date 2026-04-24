@@ -2,11 +2,27 @@
 
 ![A step-by-step migration flow from plaintext dotenv file to validated encrypted dotenv file](../assets/images/article-02-migrate-one-repo.png)
 
-The right way to adopt this is not "encrypt every repo tonight." Do one repo at a time, and end with one real command that proves the repo still works.
+If you are landing here first: this is the practical migration guide for [sops-encrypted-envs-mac](https://github.com/intertwine/sops-encrypted-envs-mac), a small macOS toolkit for replacing plaintext local dotenv files with SOPS-encrypted files. It uses age for encryption, stores the private age identity in macOS Keychain, and gives you wrapper scripts so your app still receives normal environment variables at runtime.
+
+The code is here: [intertwine/sops-encrypted-envs-mac](https://github.com/intertwine/sops-encrypted-envs-mac). Clone that repo before running the commands below.
+
+The background is simple: local `.env` files used to feel like harmless developer clutter as long as they were gitignored. That assumption is aging badly. Frontier models are getting better at security analysis, coding agents now inspect and operate on real repos, and recent open source supply-chain attacks keep showing the same pattern: attackers want secrets from the places developers already automate.
+
+The right way to respond is not "encrypt every repo tonight." Do one repo at a time, and end with one real command that proves the repo still works.
 
 That is the flow I use here: inspect the repo, choose `.env` or `.env.sops`, encrypt the file, and validate with one smoke command that matters.
 
 Quick orientation if the tools are new to you: SOPS encrypts the dotenv file, age provides the public/private key pair, and macOS Keychain stores the private age identity. The public age recipient can be committed. The private identity must stay out of git.
+
+## Why start with one repo
+
+The reason to do this now is not that `.env` suddenly became sinful. It is that the environment around normal development changed, and the cheapest fix is easiest to apply before there is an incident.
+
+Frontier models are getting materially better at security work. Mozilla's [Claude Mythos write-up](https://blog.mozilla.org/en/firefox/ai-security-zero-day-vulnerabilities/) is not interesting because one browser team found bugs; it is interesting because it points at vulnerability discovery becoming cheaper and more automatable. OpenAI's [GPT-5.5 system card](https://openai.com/index/gpt-5-5-system-card/) makes the same direction obvious: advanced cyber evaluations and trusted-access controls are now part of the model launch story.
+
+Meanwhile, open source supply-chain attacks are increasingly about stealing credentials from the places developers already automate. GitHub describes [recent attacks](https://github.blog/security/supply-chain-security/securing-the-open-source-supply-chain-across-github/) that focus on secret exfiltration through package and CI/CD paths. Once you see that pattern, a repo full of old plaintext env files stops looking like harmless local clutter. It looks like low-friction fuel.
+
+The response should still be boring. Pick one repo. Encrypt the env file. Fix the ignore rules. Prove the real command still works. Then repeat.
 
 ## Setup (once)
 
@@ -184,4 +200,6 @@ After that:
 
 ## What's next
 
-[Article 03](03-security-boundaries-and-next-steps.md) covers what this pattern does not try to solve, and when you should move to a real secret manager. If you migrate a repo and something does not fit cleanly, [open an issue](https://github.com/intertwine/sops-encrypted-envs-mac/issues). That feedback is how the toolkit and the agent skill get better.
+Get the repo here: [github.com/intertwine/sops-encrypted-envs-mac](https://github.com/intertwine/sops-encrypted-envs-mac). The README is the source of truth for installation, and this article is the one-repo migration path.
+
+[What local encrypted dotenvs protect, and when to move up](https://codeandcontext.ai/security-boundaries-for-local-encrypted-dotenvs/) covers what this workflow does not try to solve, and when you should move to a real secret manager. If you migrate a repo and something does not fit cleanly, [open an issue](https://github.com/intertwine/sops-encrypted-envs-mac/issues). That feedback is how the toolkit and the agent skill get better.

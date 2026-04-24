@@ -6,6 +6,18 @@ Most local secret hygiene advice jumps from "don't commit `.env`" to "set up Vau
 
 This repo is my answer to that middle. Keep the private age identity outside the repo, store it in macOS Keychain, commit only encrypted dotenv files plus `.sops.yaml`, and decrypt into process environment at command start with SOPS. That does not turn local development into a zero-trust system. It does remove a lot of quiet risk from the normal "too many repos on my laptop" setup.
 
+The code is here: [intertwine/sops-encrypted-envs-mac](https://github.com/intertwine/sops-encrypted-envs-mac). If you just want to try it, start with the README; this article is the motivation for why I think the workflow is worth doing.
+
+## Why this matters now
+
+The old bargain around local secrets was mostly convenience versus discipline. Keep `.env` out of git, hope it stays on your laptop, rotate when something obviously leaks. That bargain feels worse in 2026.
+
+On one side, frontier models are becoming useful vulnerability researchers. Mozilla says an early Claude Mythos Preview pass helped find and fix [271 Firefox security issues](https://blog.mozilla.org/en/firefox/ai-security-zero-day-vulnerabilities/). OpenAI's [GPT-5.5 system card](https://openai.com/index/gpt-5-5-system-card/) describes targeted red-teaming for advanced cybersecurity and an expanded trusted-access path for defensive cyber work. I want those tools in defenders' hands. I also do not want to pretend the attacker economics stay the same when software reconnaissance gets cheaper.
+
+On the other side, the boring supply-chain attacks are not going away. GitHub's recent write-up on [securing the open source supply chain](https://github.blog/security/supply-chain-security/securing-the-open-source-supply-chain-across-github/) says recent attacks are focused on exfiltrating secrets through package publishing and CI/CD paths. A compromised dependency, build script, or agent tool does not need to be clever if the thing it wants is sitting in plaintext.
+
+That is the frame for this project. Not panic. Not "one script fixes security." Just a better local default: secrets can still reach the process that needs them, but they do not have to sit around as readable repo files for every search tool, backup system, editor index, and coding agent to trip over.
+
 ## SOPS and age in plain English
 
 If you have not used SOPS before, the name can make this sound more specialized than it is.
@@ -46,7 +58,7 @@ SOPS plus age plus the macOS Keychain fits the shape I wanted. The file in the r
 
 ## Why the agent angle matters
 
-Coding agents are part of why I cared about this. I let Claude and Codex inspect real repos all the time. If `.env` is plaintext, a simple `rg API_KEY` can pull real values into the context window before the agent has even decided what to do. Agents are usually careful. I still do not want plaintext secrets to be the default.
+Coding agents are part of why I cared about this. I let Claude and Codex inspect real repos all the time. If `.env` is plaintext, a simple `rg API_KEY` can pull real values into the context window before the agent has even decided what to do. Agents are usually careful. I still do not want plaintext secrets to be the default in a world where the same class of tools can inspect code, reason across a repo, run commands, and explain exploit paths.
 
 Encrypted dotenv files do not make secrets unreadable to the running app. They do keep them out of casual repo scans. For an agent-heavy workflow, that is a meaningful improvement.
 
@@ -60,13 +72,14 @@ That narrower scope is on purpose. This is a better local default for a common p
 
 ## What is in the repo
 
-[scripts/setup-age-keychain](../scripts/setup-age-keychain) generates an age identity and stores the private part in Keychain. [scripts/encrypt-env](../scripts/encrypt-env) encrypts a dotenv file in place and creates a `.sops.yaml` if one is missing. [scripts/validate-repo](../scripts/validate-repo) runs the actual smoke command through the wrapper so you can prove the migration didn't break the project.
+[scripts/setup-age-keychain](https://github.com/intertwine/sops-encrypted-envs-mac/blob/main/scripts/setup-age-keychain) generates an age identity and stores the private part in Keychain. [scripts/encrypt-env](https://github.com/intertwine/sops-encrypted-envs-mac/blob/main/scripts/encrypt-env) encrypts a dotenv file in place and creates a `.sops.yaml` if one is missing. [scripts/validate-repo](https://github.com/intertwine/sops-encrypted-envs-mac/blob/main/scripts/validate-repo) runs the actual smoke command through the wrapper so you can prove the migration didn't break the project.
 
-There is also an [agent skill](../skills/sops-age-env-migration/SKILL.md) that teaches Claude and Codex the migration rules: when to keep `.env`, when to switch to `.env.sops`, how to wrap commands without recursing, and what counts as a real validation. Article 02 walks through that flow on a single repo.
+There is also an [agent skill](https://github.com/intertwine/sops-encrypted-envs-mac/blob/main/skills/sops-age-env-migration/SKILL.md) that teaches Claude and Codex the migration rules: when to keep `.env`, when to switch to `.env.sops`, how to wrap commands without recursing, and what counts as a real validation. [How to migrate one repo from plaintext dotenv files to SOPS + age](https://codeandcontext.ai/migrate-one-repo-to-sops-age/) walks through that flow on a single repo.
 
 ## Next
 
-- [How to migrate one repo](02-migrate-one-repo-with-an-agent.md). The actual commands, the `.env` versus `.env.sops` choice, and the mistakes I keep seeing.
-- [Where this pattern stops](03-security-boundaries-and-next-steps.md). The boundary, the threat model, and when it is time to move to something bigger.
+- Get the repo: [github.com/intertwine/sops-encrypted-envs-mac](https://github.com/intertwine/sops-encrypted-envs-mac).
+- [How to migrate one repo from plaintext dotenv files to SOPS + age](https://codeandcontext.ai/migrate-one-repo-to-sops-age/). The actual commands, the `.env` versus `.env.sops` choice, and the mistakes I keep seeing.
+- [What local encrypted dotenvs protect, and when to move up](https://codeandcontext.ai/security-boundaries-for-local-encrypted-dotenvs/). The boundary, the threat model, and when it is time to move to something bigger.
 
 If you try the toolkit and something breaks, [open an issue](https://github.com/intertwine/sops-encrypted-envs-mac/issues). The whole point is to make this pattern boring and repeatable. That only happens if people report the rough edges.
