@@ -14,7 +14,7 @@ For any task that audits, migrates, validates, documents, or fixes a target repo
 Load the references only when relevant:
 
 - `skills/sops-age-env-migration/references/language-patterns.md`
-- `skills/sops-age-env-migration/references/validation-checklist.md`
+- `skills/sops-age-env-migration/references/validation-checklist.md` (read before declaring work complete)
 
 ## Local Toolkit
 
@@ -36,8 +36,11 @@ Use `shellcheck scripts/*` after editing shell scripts.
 - Never print decrypted secret values.
 - Never write decrypted `.env` files as a steady-state solution.
 - Never commit private age identities.
-- Prefer `.env.sops` when a framework auto-loads `.env`.
+- Do not assume encrypted `.env` is compatible with framework dotenv auto-loading.
+- Prefer `.env.sops` plus `scripts/run-with-env` or copied `templates/sops-env` and `templates/read-age-key-from-keychain` helpers when a framework auto-loads `.env`.
+- Audit `.env`, `.env.local`, and other `.env.*` files, not just a single `.env`.
 - Validate runtime behavior through `sops exec-env`, not just encryption success.
+- Run a real smoke test or project test through the wrapper.
 
 ## Optional Skill Install
 
